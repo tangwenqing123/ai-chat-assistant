@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI编程助手</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/dompurify@3.0.6/dist/purify.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; }
+      #root { min-height: 100vh; }
+      .app-container { display: flex; height: 100vh; }
+      .sidebar { width: 280px; background: rgba(255,255,255,0.95); border-right: 1px solid rgba(0,0,0,0.1); display: flex; flex-direction: column; }
+      .sidebar-header { padding: 20px; border-bottom: 1px solid rgba(0,0,0,0.1); }
+      .sidebar-header h1 { font-size: 18px; font-weight: 600; color: #333; display: flex; align-items: center; gap: 10px; }
+      .new-chat-btn { margin: 16px; padding: 12px 16px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 8px; }
+      .new-chat-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(102,126,234,0.4); }
+      .conversations-list { flex: 1; overflow-y: auto; padding: 8px; }
+      .conversation-item { padding: 12px 16px; border-radius: 8px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 12px; }
+      .conversation-item:hover { background: rgba(102,126,234,0.1); }
+      .conversation-item.active { background: rgba(102,126,234,0.15); }
+      .conversation-icon { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); display: flex; align-items: center; justify-content: center; color: white; font-size: 14px; }
+      .conversation-info { flex: 1; min-width: 0; }
+      .conversation-title { font-size: 14px; font-weight: 500; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .conversation-preview { font-size: 12px; color: #999; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .chat-container { flex: 1; display: flex; flex-direction: column; background: rgba(255,255,255,0.95); }
+      .chat-header { padding: 16px 24px; border-bottom: 1px solid rgba(0,0,0,0.1); display: flex; align-items: center; justify-content: space-between; }
+      .chat-title { font-size: 16px; font-weight: 600; color: #333; }
+      .chat-actions { display: flex; gap: 8px; }
+      .action-btn { padding: 8px 12px; border: none; border-radius: 8px; background: transparent; cursor: pointer; color: #666; }
+      .action-btn:hover { background: rgba(0,0,0,0.05); }
+      .chat-messages { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+      .message { display: flex; gap: 12px; }
+      .message.user { flex-direction: row-reverse; }
+      .message-avatar { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; }
+      .message.user .message-avatar { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); display: flex; align-items: center; justify-content: center; color: white; font-size: 14px; }
+      .message.assistant .message-avatar { background: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #666; font-size: 14px; }
+      .message-content { max-width: 70%; padding: 12px 16px; border-radius: 16px; line-height: 1.6; }
+      .message.user .message-content { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border-bottom-right-radius: 4px; }
+      .message.assistant .message-content { background: #f5f5f5; color: #333; border-bottom-left-radius: 4px; }
+      .message-content code { background: rgba(0,0,0,0.1); padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 0.9em; }
+      .message-content pre { background: rgba(0,0,0,0.1); padding: 12px; border-radius: 8px; overflow-x: auto; margin: 8px 0; }
+      .chat-input-area { padding: 16px 24px; border-top: 1px solid rgba(0,0,0,0.1); background: white; }
+      .input-container { display: flex; gap: 12px; align-items: flex-end; }
+      .textarea-wrapper { flex: 1; position: relative; }
+      .chat-input { width: 100%; padding: 14px 16px; border: 1px solid #e0e0e0; border-radius: 16px; resize: none; font-size: 14px; line-height: 1.5; min-height: 48px; max-height: 200px; }
+      .chat-input:focus { outline: none; border-color: #667eea; box-shadow: 0 0 0 3px rgba(102,126,234,0.1); }
+      .send-btn { padding: 12px 24px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+      .send-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(102,126,234,0.4); }
+      .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+      .tools-panel { padding: 12px 24px; border-top: 1px solid rgba(0,0,0,0.05); display: flex; gap: 12px; flex-wrap: wrap; }
+      .tool-tag { padding: 6px 12px; background: #f0f0f0; border-radius: 20px; font-size: 12px; color: #666; cursor: pointer; }
+      .tool-tag:hover { background: rgba(102,126,234,0.1); color: #667eea; }
+      .tool-tag.active { background: rgba(102,126,234,0.15); color: #667eea; }
+      .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #999; }
+      .empty-icon { width: 80px; height: 80px; border-radius: 50%; background: #f5f5f5; display: flex; align-items: center; justify-content: center; margin-bottom: 16px; }
+      .empty-title { font-size: 18px; font-weight: 500; color: #333; margin-bottom: 8px; }
+      .loading-spinner { display: inline-block; width: 20px; height: 20px; border: 2px solid rgba(255,255,255,0.3); border-radius: 50%; border-top-color: white; animation: spin 0.8s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="text/babel">
+      const { useState, useEffect, useRef } = React;
+
+      function Sidebar({ conversations, activeChatId, onSelectChat, onNewChat, onDeleteChat }) {
+        return (
+          <div className="sidebar">
+            <div className="sidebar-header">
+              <h1>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#667eea" strokeWidth="2">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                </svg>
+                AI编程助手
+              </h1>
+            </div>
+            <button className="new-chat-btn" onClick={onNewChat}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2">
+                <path d="M12 4v16m8-8H4"/>
+              </svg>
+              新对话
+            </button>
+            <div className="conversations-list">
+              {conversations.length === 0 ? (
+                <div style={{ padding: '20px', textAlign: 'center', color: '#999', fontSize: '14px' }}>
+                  暂无对话
+                </div>
+              ) : (
+                conversations.map((conv) => (
+                  <div
+                    key={conv.id}
+                    className={`conversation-item ${activeChatId === conv.id ? 'active' : ''}`}
+                    onClick={() => onSelectChat(conv.id)}
+                  >
+                    <div className="conversation-icon">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                      </svg>
+                    </div>
+                    <div className="conversation-info">
+                      <div className="conversation-title">{conv.title || '未命名对话'}</div>
+                      <div className="conversation-preview">{conv.preview || '点击开始对话'}</div>
+                    </div>
+                    <button className="action-btn" onClick={(e) => { e.stopPropagation(); onDeleteChat(conv.id); }}>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#666" strokeWidth="2">
+                        <path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6m3 0V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                      </svg>
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      function Message({ message, isLoading }) {
+        const isUser = message.role === 'user';
+        return (
+          <div className={`message ${isUser ? 'user' : 'assistant'}`}>
+            <div className="message-avatar">
+              {isUser ? (
+                <span style={{ fontSize: '14px' }}>👤</span>
+              ) : (
+                <span style={{ fontSize: '14px' }}>🤖</span>
+              )}
+            </div>
+            <div className="message-content">
+              {isLoading ? <div className="loading-spinner"></div> : formatMessage(message.content)}
+            </div>
+          </div>
+        );
+      }
+
+      function escapeHtml(text) {
+        const map = {
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#x27;',
+          '/': '&#x2F;'
+        };
+        return text.replace(/[&<>"'/]/g, m => map[m]);
+      }
+
+      function formatMessage(content) {
+        if (!content) return null;
+        
+        // 首先进行HTML转义，防止XSS
+        let formatted = escapeHtml(content);
+        
+        // 还原代码块标记（转义后会变成&amp;，需要还原）
+        formatted = formatted.replace(/&lt;pre&gt;|&lt;\/pre&gt;/gi, '<pre></pre>');
+        formatted = formatted.replace(/&lt;code&gt;|&lt;\/code&gt;/gi, '<code></code>');
+        
+        // 处理代码块
+        formatted = formatted.replace(/```(\w+)?\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
+        formatted = formatted.replace(/`([^`]+)`/g, '<code>$1</code>');
+        
+        // 处理换行
+        formatted = formatted.replace(/\n/g, '<br>');
+        
+        // 使用DOMPurify进行最终净化
+        const safe = window.DOMPurify ? window.DOMPurify.sanitize(formatted, {
+          ALLOWED_TAGS: ['br', 'pre', 'code', 'span'],
+          ALLOWED_ATTR: []
+        }) : formatted;
+        
+        return <span dangerouslySetInnerHTML={{ __html: safe }} />;
+      }
+
+      function ChatArea({ messages, activeChatId, onSendMessage, onDeleteChat }) {
+        const [inputValue, setInputValue] = useState('');
+        const [isLoading, setIsLoading] = useState(false);
+        const messagesEndRef = useRef(null);
+
+        useEffect(() => {
+          messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }, [messages]);
+
+        const handleSubmit = async (e) => {
+          e.preventDefault();
+          if (!inputValue.trim() || isLoading) return;
+          setIsLoading(true);
+          const message = inputValue.trim();
+          setInputValue('');
+          try {
+            await onSendMessage(message);
+          } finally {
+            setIsLoading(false);
+          }
+        };
+
+        return (
+          <div className="chat-container">
+            {activeChatId && (
+              <div className="chat-header">
+                <div className="chat-title">
+                  {messages.length > 0 ? messages[0]?.content.slice(0, 20) + '...' : '新对话'}
+                </div>
+                <div className="chat-actions">
+                  <button className="action-btn" onClick={() => onDeleteChat(activeChatId)}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#666" strokeWidth="2">
+                      <path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6m3 0V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            )}
+            <div className="chat-messages">
+              {messages.length === 0 ? (
+                <div className="empty-state">
+                  <div className="empty-icon">
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#999" strokeWidth="1.5">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                    </svg>
+                  </div>
+                  <div className="empty-title">开始新对话</div>
+                  <div className="empty-desc">输入消息开始与AI对话</div>
+                </div>
+              ) : (
+                messages.map((msg, index) => (
+                  <Message key={index} message={msg} isLoading={index === messages.length - 1 && isLoading} />
+                ))
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+            <form className="chat-input-area" onSubmit={handleSubmit}>
+              <div className="input-container">
+                <div className="textarea-wrapper">
+                  <textarea
+                    className="chat-input"
+                    value={inputValue}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value.length <= 10000) {
+                        setInputValue(value);
+                      } else {
+                        showToast('消息内容不能超过10000个字符', 'error');
+                      }
+                    }}
+                    placeholder="输入消息..."
+                    rows={1}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSubmit(e);
+                      }
+                    }}
+                  />
+                </div>
+                <button type="submit" className="send-btn" disabled={!inputValue.trim() || isLoading}>
+                  {isLoading ? <div className="loading-spinner" style={{ width: '16px', height: '16px' }} /> : (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2">
+                      <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
+                    </svg>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      }
+
+      function Toast({ message, type, onClose }) {
+        useEffect(() => {
+          const timer = setTimeout(() => {
+            onClose();
+          }, 3000);
+          return () => clearTimeout(timer);
+        }, [onClose]);
+
+        return (
+          <div style={{
+            position: 'fixed',
+            bottom: '20px',
+            right: '20px',
+            padding: '12px 20px',
+            borderRadius: '8px',
+            background: type === 'error' ? '#ef4444' : type === 'success' ? '#10b981' : '#3b82f6',
+            color: 'white',
+            boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+            zIndex: 9999,
+            animation: 'slideIn 0.3s ease-out'
+          }}>
+            {message}
+          </div>
+        );
+      }
+
+      function App() {
+        const [conversations, setConversations] = useState([]);
+        const [activeChatId, setActiveChatId] = useState(() => {
+          return localStorage.getItem('activeChatId') || null;
+        });
+        const [messages, setMessages] = useState([]);
+        const [toast, setToast] = useState(null);
+
+        const showToast = (message, type = 'info') => {
+          setToast({ message, type });
+        };
+
+        useEffect(() => {
+          loadConversations();
+          if (activeChatId) {
+            loadChatHistory(activeChatId);
+          }
+        }, []);
+
+        useEffect(() => {
+          if (activeChatId) {
+            localStorage.setItem('activeChatId', activeChatId);
+            loadChatHistory(activeChatId);
+          } else {
+            localStorage.removeItem('activeChatId');
+          }
+        }, [activeChatId]);
+
+        const loadConversations = async () => {
+          try {
+            const response = await axios.get('/api/chat/conversations');
+            setConversations(response.data);
+            if (!activeChatId && response.data.length > 0) {
+              setActiveChatId(response.data[0].id);
+            }
+          } catch (error) {
+            console.error('Failed to load conversations:', error);
+          }
+        };
+
+        const loadChatHistory = async (chatId) => {
+          try {
+            const response = await axios.get(`/api/chat/history/${chatId}`);
+            setMessages(response.data);
+          } catch (error) {
+            console.error('Failed to load chat history:', error);
+            setMessages([]);
+          }
+        };
+
+        const handleNewChat = () => {
+          setActiveChatId(null);
+          setMessages([]);
+          localStorage.removeItem('activeChatId');
+        };
+
+        const handleSelectChat = (chatId) => {
+          setActiveChatId(chatId);
+        };
+
+        const handleSendMessage = async (message) => {
+          const userMessage = { role: 'user', content: message, timestamp: new Date().toISOString() };
+          setMessages(prev => [...prev, userMessage]);
+
+          try {
+            const response = await axios.post('/api/chat', {
+              message,
+              chatId: activeChatId
+            });
+
+            const assistantMessage = { role: 'assistant', content: response.data.response, timestamp: new Date().toISOString() };
+            setMessages(prev => [...prev, assistantMessage]);
+
+            if (!activeChatId) {
+              setActiveChatId(response.data.chatId);
+            }
+            await loadConversations();
+          } catch (error) {
+            console.error('Failed to send message:', error);
+            const errorMessage = { role: 'assistant', content: '发送消息失败，请稍后重试', timestamp: new Date().toISOString() };
+            setMessages(prev => [...prev, errorMessage]);
+          }
+        };
+
+        const handleDeleteChat = async (chatId) => {
+          try {
+            await axios.delete(`/api/chat/${chatId}`);
+            await loadConversations();
+            if (activeChatId === chatId) {
+              setActiveChatId(null);
+              setMessages([]);
+            }
+          } catch (error) {
+            console.error('Failed to delete chat:', error);
+          }
+        };
+
+        return (
+          <div className="app-container">
+            <Sidebar
+              conversations={conversations}
+              activeChatId={activeChatId}
+              onSelectChat={handleSelectChat}
+              onNewChat={handleNewChat}
+              onDeleteChat={handleDeleteChat}
+            />
+            <ChatArea
+              messages={messages}
+              activeChatId={activeChatId}
+              onSendMessage={handleSendMessage}
+              onDeleteChat={handleDeleteChat}
+              showToast={showToast}
+            />
+            {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+          </div>
+        );
+      }
+
+      ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+  </body>
+</html>

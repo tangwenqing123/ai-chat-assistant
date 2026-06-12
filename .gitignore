@@ -1,0 +1,19 @@
+# Build artifacts
+target/
+*.class
+*.jar
+
+# IDE
+.vscode/
+.idea/
+*.iml
+
+# Data
+*.db
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
